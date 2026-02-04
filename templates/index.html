@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flower Species Classifier</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🌸 Flower Species Classifier</h1>
+            <p>Predict flower species from measurements using Machine Learning</p>
+        </header>
+
+        <div id="alerts-container"></div>
+
+        <div class="main-content">
+            <!-- INPUT Section -->
+            <div class="card input-section">
+                <h2>📥 INPUT FORM</h2>
+                
+                <form id="predict-form" class="flower-form">
+                    <fieldset>
+                        <legend>Enter Flower Measurements</legend>
+                        
+                        <div class="form-group">
+                            <label for="sepal-length">Sepal Length (cm)</label>
+                            <input type="number" id="sepal-length" name="sepal-length" 
+                                   placeholder="e.g., 5.1" step="0.1" min="0" required>
+                            <small>Range: 4.3 - 7.9 cm</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="sepal-width">Sepal Width (cm)</label>
+                            <input type="number" id="sepal-width" name="sepal-width" 
+                                   placeholder="e.g., 3.5" step="0.1" min="0" required>
+                            <small>Range: 2.0 - 4.4 cm</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="petal-length">Petal Length (cm)</label>
+                            <input type="number" id="petal-length" name="petal-length" 
+                                   placeholder="e.g., 1.4" step="0.1" min="0" required>
+                            <small>Range: 1.0 - 6.9 cm</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="petal-width">Petal Width (cm)</label>
+                            <input type="number" id="petal-width" name="petal-width" 
+                                   placeholder="e.g., 0.2" step="0.1" min="0" required>
+                            <small>Range: 0.1 - 2.5 cm</small>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-block">
+                            <span class="btn-text">🔍 Predict Flower Species</span>
+                            <span class="btn-loader" style="display: none;">
+                                <span class="spinner"></span> Predicting...
+                            </span>
+                        </button>
+                    </fieldset>
+                </form>
+            </div>
+
+            <!-- OUTPUT Section -->
+            <div class="card output-section">
+                <h2>📤 PREDICTION RESULT</h2>
+                
+                <div id="output-container">
+                    <div class="output-placeholder">
+                        <p>🌼 Enter flower measurements and click predict...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>🚀 Iris Flower Classification | Built with Flask & Scikit-learn</p>
+        </footer>
+    </div>
+
+    <script>
+        const flowerNames = {
+            0: 'Setosa 🌼',
+            1: 'Versicolor 🌺',
+            2: 'Virginica 🌹'
+        };
+
+        const flowerDescriptions = {
+            0: 'Iris Setosa - Small flower with small sepals and petals. Native to Asia.',
+            1: 'Iris Versicolor - Medium-sized flower with moderate measurements. Native to North America.',
+            2: 'Iris Virginica - Larger flower with longer sepals and petals. Native to North America.'
+        };
+
+        function showAlert(message, type = 'success') {
+            const alertsContainer = document.getElementById('alerts-container');
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type}`;
+            alertDiv.innerHTML = `
+                <div class="alert-content">
+                    <span>${message}</span>
+                    <button type="button" class="alert-close" onclick="this.parentElement.parentElement.remove()">&times;</button>
+                </div>
+            `;
+            alertsContainer.appendChild(alertDiv);
+            setTimeout(() => alertDiv.remove(), 4000);
+        }
+
+        document.getElementById('predict-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const sepalLength = parseFloat(document.getElementById('sepal-length').value);
+            const sepalWidth = parseFloat(document.getElementById('sepal-width').value);
+            const petalLength = parseFloat(document.getElementById('petal-length').value);
+            const petalWidth = parseFloat(document.getElementById('petal-width').value);
+
+            // Validate inputs
+            if (isNaN(sepalLength) || isNaN(sepalWidth) || isNaN(petalLength) || isNaN(petalWidth)) {
+                showAlert('Please enter valid numeric values', 'error');
+                return;
+            }
+
+            const btn = document.querySelector('#predict-form button[type="submit"]');
+            const btnText = btn.querySelector('.btn-text');
+            const btnLoader = btn.querySelector('.btn-loader');
+            btn.disabled = true;
+            btnText.style.display = 'none';
+            btnLoader.style.display = 'inline';
+
+            try {
+                const response = await fetch('/api/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        features: [sepalLength, sepalWidth, petalLength, petalWidth]
+                    })
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    const flowerName = flowerNames[result.prediction] || 'Unknown';
+                    const flowerDesc = flowerDescriptions[result.prediction] || '';
+                    const confidence = result.confidence.toFixed(2);
+
+                    let probHtml = '<div class="probabilities-section"><h4>📊 Species Probabilities:</h4>';
+                    const speciesNames = ['Setosa 🌼', 'Versicolor 🌺', 'Virginica 🌹'];
+                    result.probabilities.forEach((prob, index) => {
+                        const percent = (prob * 100).toFixed(1);
+                        probHtml += `
+                            <div class="prob-bar">
+                                <span><strong>${speciesNames[index]}</strong>: ${percent}%</span>
+                                <div class="progress">
+                                    <div class="progress-fill" style="width: ${percent}%"></div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    probHtml += '</div>';
+
+                    const outputContainer = document.getElementById('output-container');
+                    outputContainer.innerHTML = `
+                        <div class="output-card success">
+                            <div class="result-header">
+                                <h3>✅ Prediction Result</h3>
+                            </div>
+                            
+                            <div class="flower-info">
+                                <p class="flower-name">${flowerName}</p>
+                                <p class="flower-description">${flowerDesc}</p>
+                            </div>
+                            
+                            <div class="confidence-box">
+                                <p><strong>Confidence Level:</strong></p>
+                                <div class="confidence-bar">
+                                    <div class="confidence-fill" style="width: ${confidence}%"></div>
+                                </div>
+                                <p class="confidence-value">${confidence}%</p>
+                            </div>
+
+                            ${probHtml}
+                            
+                            <div class="input-summary">
+                                <h4>Input Measurements:</h4>
+                                <div class="measurements-grid">
+                                    <div class="measurement-item">
+                                        <span class="measurement-label">Sepal Length</span>
+                                        <span class="measurement-value">${sepalLength} cm</span>
+                                    </div>
+                                    <div class="measurement-item">
+                                        <span class="measurement-label">Sepal Width</span>
+                                        <span class="measurement-value">${sepalWidth} cm</span>
+                                    </div>
+                                    <div class="measurement-item">
+                                        <span class="measurement-label">Petal Length</span>
+                                        <span class="measurement-value">${petalLength} cm</span>
+                                    </div>
+                                    <div class="measurement-item">
+                                        <span class="measurement-label">Petal Width</span>
+                                        <span class="measurement-value">${petalWidth} cm</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    showAlert(`✅ Predicted: ${flowerName}!`, 'success');
+                } else {
+                    showAlert(result.error || 'Prediction failed', 'error');
+                }
+            } catch (error) {
+                showAlert('Error: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btnText.style.display = 'inline';
+                btnLoader.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
+
