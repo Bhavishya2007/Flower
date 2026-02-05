@@ -1,183 +1,174 @@
-from flask import Flask, render_template, request, jsonify
+"""
+Iris Flower Species Classifier - Beautiful Streamlit App
+"""
+import streamlit as st
 import numpy as np
 from sklearn.svm import SVC
 from sklearn.preprocessing import StandardScaler
 from sklearn.datasets import load_iris
 import joblib
 import os
-import json
 
-app = Flask(__name__)
+# Page config
+st.set_page_config(page_title="Iris Flower Classifier", page_icon="🌸", layout="centered")
 
-# Configuration
-UPLOAD_FOLDER = 'uploads'
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-
-# Store model and scaler globally
-model = None
-scaler = None
-model_trained = False
-
-# Load or train Iris model on startup
-def load_iris_model():
-    global model, scaler, model_trained
+# Custom CSS for beautiful UI
+st.markdown("""
+<style>
+    /* Main header styling */
+    .main-header {
+        text-align: center;
+        padding: 30px 20px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        margin-bottom: 30px;
+        box-shadow: 0 10px 40px rgba(102, 126, 234, 0.4);
+    }
     
-    # Check if model files exist
+    .main-header h1 {
+        color: white !important;
+        font-size: 2.8rem !important;
+        margin: 0 !important;
+        text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+    }
+    
+    /* Section headers */
+    .section-header {
+        padding: 15px 25px;
+        border-radius: 12px;
+        margin-bottom: 20px;
+    }
+    
+    .section-header h2 {
+        color: white !important;
+        margin: 0 !important;
+        font-size: 1.5rem !important;
+    }
+    
+    /* Result box styling */
+    .result-box {
+        background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        padding: 25px;
+        border-radius: 15px;
+        text-align: center;
+        color: white;
+        margin: 20px 0;
+        box-shadow: 0 10px 30px rgba(17, 153, 142, 0.4);
+    }
+    
+    .result-box h3 {
+        color: white !important;
+        font-size: 2rem !important;
+        margin: 0 0 10px 0 !important;
+    }
+    
+    .result-box p {
+        color: rgba(255,255,255,0.95) !important;
+        font-size: 1.2rem !important;
+        margin: 5px 0 !important;
+    }
+    
+    /* Metric cards */
+    .metric-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        padding: 20px;
+        border-radius: 12px;
+        text-align: center;
+        color: white;
+    }
+    
+    .metric-card .label {
+        font-size: 0.9rem;
+        opacity: 0.9;
+    }
+    
+    .metric-card .value {
+        font-size: 1.4rem;
+        font-weight: bold;
+        margin-top: 5px;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# ===== HEADER =====
+st.markdown("""
+<div class="main-header">
+    <h1>🌸 Iris Flower Classifier</h1>
+</div>
+""", unsafe_allow_html=True)
+
+# Load model
+@st.cache_resource
+def load_model():
     if os.path.exists('svm_model.pkl') and os.path.exists('scaler.pkl'):
         try:
-            model = joblib.load('svm_model.pkl')
-            scaler = joblib.load('scaler.pkl')
-            model_trained = True
-            print("✅ Iris model loaded from saved files")
-            return
-        except Exception as e:
-            print(f"⚠️  Error loading saved model: {e}")
+            return joblib.load('svm_model.pkl'), joblib.load('scaler.pkl')
+        except:
+            pass
     
-    # Train model from Iris dataset
-    print("🌸 Training Iris flower classifier...")
     iris = load_iris()
-    X = iris.data
-    y = iris.target
-    
     scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(X)
-    
-    model = SVC(kernel='rbf', C=1.0, gamma='scale', probability=True)
-    model.fit(X_scaled, y)
-    model_trained = True
-    
-    # Save the model
+    X = scaler.fit_transform(iris.data)
+    model = SVC(kernel='rbf', probability=True)
+    model.fit(X, iris.target)
     joblib.dump(model, 'svm_model.pkl')
     joblib.dump(scaler, 'scaler.pkl')
-    
-    accuracy = model.score(X_scaled, y)
-    print(f"✅ Model trained! Accuracy: {accuracy * 100:.2f}%")
+    return model, scaler
 
-def train_svm(X, y, kernel='rbf', C=1.0, gamma='scale'):
-    """Train an SVM model"""
-    global model, scaler, model_trained
-    scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(X)
-    model = SVC(kernel=kernel, C=C, gamma=gamma, probability=True)
-    model.fit(X_scaled, y)
-    model_trained = True
-    return model
+model, scaler = load_model()
 
-def predict_svm(X):
-    """Make predictions using the trained SVM model"""
-    if model is None or scaler is None:
-        return None
-    X_scaled = scaler.transform(X)
-    prediction = model.predict(X_scaled)
-    probabilities = model.predict_proba(X_scaled)
-    return prediction, probabilities
+# ===== INPUT SECTION =====
+st.markdown("""
+<div class="section-header" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
+    <h2>📥 Enter Measurements</h2>
+</div>
+""", unsafe_allow_html=True)
 
-@app.route('/')
-def home():
-    return render_template('index.html', model_trained=model_trained)
+col1, col2 = st.columns(2)
 
-@app.route('/api/train', methods=['POST'])
-def train():
-    try:
-        data = request.json
-        training_data = data.get('data')
-        labels = data.get('labels')
-        kernel = data.get('kernel', 'rbf')
-        C = float(data.get('C', 1.0))
-        
-        # Parse data
-        X = np.array(training_data)
-        y = np.array(labels)
-        
-        # Validate data
-        if len(X) == 0 or len(y) == 0:
-            return jsonify({'error': 'Invalid data format'}), 400
-        
-        if len(X) != len(y):
-            return jsonify({'error': 'Data and labels length mismatch'}), 400
-        
-        # Train the model
-        train_svm(X, y, kernel=kernel, C=C)
-        
-        # Calculate accuracy
-        accuracy = model.score(scaler.transform(X), y)
-        
-        return jsonify({
-            'success': True,
-            'message': 'Model trained successfully!',
-            'accuracy': float(accuracy),
-            'accuracy_percent': round(accuracy * 100, 2)
-        })
-    except Exception as e:
-        return jsonify({'error': f'Training error: {str(e)}'}), 400
+with col1:
+    sepal_length = st.number_input("Sepal Length (cm)", 0.0, 10.0, 5.8, 0.1)
+    sepal_width = st.number_input("Sepal Width (cm)", 0.0, 10.0, 3.0, 0.1)
 
-@app.route('/api/predict', methods=['POST'])
-def predict():
-    try:
-        if not model_trained:
-            return jsonify({'error': 'Model not trained yet. Please train a model first.'}), 400
-        
-        data = request.json
-        features = data.get('features')
-        
-        # Parse features
-        X_pred = np.array([features])
-        
-        # Make prediction
-        prediction, probabilities = predict_svm(X_pred)
-        
-        return jsonify({
-            'success': True,
-            'prediction': int(prediction[0]),
-            'probabilities': probabilities[0].tolist(),
-            'confidence': float(max(probabilities[0]) * 100)
-        })
-    except Exception as e:
-        return jsonify({'error': f'Prediction error: {str(e)}'}), 400
+with col2:
+    petal_length = st.number_input("Petal Length (cm)", 0.0, 10.0, 3.9, 0.1)
+    petal_width = st.number_input("Petal Width (cm)", 0.0, 10.0, 1.2, 0.1)
 
-@app.route('/api/save_model', methods=['POST'])
-def save_model():
-    try:
-        if model is None or scaler is None:
-            return jsonify({'error': 'No model to save'}), 400
+features = [sepal_length, sepal_width, petal_length, petal_width]
+
+# Predict button
+predict_btn = st.button("🔮 Predict Flower Species", type="primary")
+
+# ===== OUTPUT SECTION =====
+if predict_btn:
+    with st.spinner('🔮 Analyzing...'):
+        X_scaled = scaler.transform([features])
+        prediction = model.predict(X_scaled)[0]
+        probabilities = model.predict_proba(X_scaled)[0]
+        confidence = max(probabilities) * 100
         
-        # Save model and scaler
-        joblib.dump(model, 'svm_model.pkl')
-        joblib.dump(scaler, 'scaler.pkl')
+        flower_names = ['🌼 Iris Setosa', '🌺 Iris Versicolor', '🌹 Iris Virginica']
+        flower_desc = [
+            'Small flower with small sepals and petals',
+            'Medium-sized flower with moderate measurements',
+            'Larger flower with longer sepals and petals'
+        ]
         
-        return jsonify({
-            'success': True,
-            'message': 'Model saved successfully!'
-        })
-    except Exception as e:
-        return jsonify({'error': f'Save error: {str(e)}'}), 400
+        # Result header
+        st.markdown("""
+        <div class="section-header" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);">
+            <h2>📤 Prediction Result</h2>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        # Result card
+        st.markdown(f"""
+        <div class="result-box">
+            <h3>✅ {flower_names[prediction]}</h3>
+            <p>🎯 Confidence: {confidence:.1f}%</p>
+            <p>{flower_desc[prediction]}</p>
+        </div>
+        """, unsafe_allow_html=True)
 
-@app.route('/api/load_model', methods=['POST'])
-def load_model():
-    try:
-        global model, scaler, model_trained
-        if os.path.exists('svm_model.pkl') and os.path.exists('scaler.pkl'):
-            model = joblib.load('svm_model.pkl')
-            scaler = joblib.load('scaler.pkl')
-            model_trained = True
-            return jsonify({
-                'success': True,
-                'message': 'Model loaded successfully!'
-            })
-        else:
-            return jsonify({'error': 'Model files not found'}), 400
-    except Exception as e:
-        return jsonify({'error': f'Load error: {str(e)}'}), 400
 
-@app.route('/api/status', methods=['GET'])
-def status():
-    return jsonify({
-        'model_trained': model_trained,
-        'model_saved': os.path.exists('svm_model.pkl') and os.path.exists('scaler.pkl')
-    })
-
-if __name__ == '__main__':
-    load_iris_model()
-    app.run(debug=True, host='0.0.0.0', port=5001)
 

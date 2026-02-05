@@ -1,5 +1,16 @@
-Flask==2.3.2
-Flask-CORS==4.0.0
-numpy==1.24.3
-scikit-learn==1.3.0
-joblib==1.3.1
+# Streamlit Iris Flower Classifier Dependencies
+# =============================================
+
+# Core ML and Data Science
+numpy>=1.21.0
+scikit-learn>=1.3.0
+joblib>=1.3.0
+
+# Web Application Framework
+streamlit>=1.28.0
+
+# Note: Flask dependencies removed (no longer needed)
+# Original Flask dependencies:
+# Flask>=2.3.0
+# Flask-CORS>=4.0.0
+
